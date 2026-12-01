@@ -1,6 +1,6 @@
 {
   "name": "helm-versions",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Shows the latest versions of Helm charts from HTTP and OCI sources",
   "author": "Daniel Quilitzsch",
   "repository": {
