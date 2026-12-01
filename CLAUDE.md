@@ -12,8 +12,10 @@ Kleine Web-App, die die aktuelle Version von Helm Charts aus HTTP-Repos und OCI-
 ## Struktur
 
 - `server.js` – API und Auslieferung der statischen Dateien aus `public/`
+- `auth.js` – optionale Authentifizierung (Basic Auth und/oder OIDC), wird in `server.js` vor den statischen Dateien eingehängt; im Dockerfile mitkopieren
 - `public/index.html` – Markup (Tabelle, Dialoge für Anlegen/Bearbeiten/Löschen und Versionen) und das Theme-Snippet im `<head>` (muss inline bleiben, verhindert Aufblitzen des falschen Themes)
 - `public/style.css` – komplettes CSS; Stil angelehnt an cloudinit-nocloud-configurator, reines CSS ohne Framework, Light/Dark über `data-theme`
+- `public/login.html` – Login-Seite, nur bei aktiver Authentifizierung erreichbar
 - `public/app.js` – `api()` und der Alpine-Zustand `charts()`; wird ohne `defer` vor Alpine geladen, damit `charts()` existiert, wenn Alpine startet
 - `sources.json` – Liste der abzufragenden Charts (wird über die API gepflegt); Nutzerdaten, steht in `.gitignore` und ist weder im Docker-Image noch im Executable; Pfad über `--sources`/`SOURCES_FILE` änderbar; fehlt die Datei, startet die App mit `[]` und legt Datei samt Ordner an
 - `Dockerfile` – node:26-alpine, läuft als `node`, Daten in `/data/sources.json` (Volume)
@@ -56,6 +58,18 @@ Kleine Web-App, die die aktuelle Version von Helm Charts aus HTTP-Repos und OCI-
 
 HTTP-Quellen brauchen `chart`, OCI-Quellen nicht (der Chart ist Teil der Adresse).
 `group` ist optional (Freitext, max. 40 Zeichen) und wird nur gespeichert, wenn gesetzt. Es gibt keine eigene Gruppenverwaltung: Die Sidebar leitet die Gruppen aus den Charts ab, eine Gruppe existiert, solange ein Chart sie nutzt. Genau eine Gruppe pro Chart, keine Verschachtelung.
+
+## Authentifizierung
+
+- Standardmäßig aus. Basic Auth über `AUTH_USER` + `AUTH_PASSWORD` (nur beide zusammen), OIDC über `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_REDIRECT_URL` (Pflicht), `OIDC_CLIENT_SECRET`, `OIDC_SCOPES`, `SESSION_SECRET` (optional); unvollständige Konfiguration bricht den Start ab
+- Beide können gleichzeitig aktiv sein. Browser landen auf `public/login.html` (Passwort-Formular und/oder „Sign in with SSO“, je nach `GET /auth/options`); ist nur OIDC aktiv, geht es direkt zum IdP. Beide Wege erzeugen dieselbe Session. Skripte schicken stattdessen einen Basic-Header (`curl -u`)
+- Die API sendet bei 401 nie `WWW-Authenticate: Basic` (sonst Passwort-Popup im Browser); ohne Login erreichbar sind nur `/login.html`, `/style.css` und `/auth/*`
+- `login.html` nutzt reines JS ohne Alpine; Fehlermeldungen kommen als feste Codes (`?error=password|oidc`), nie als Text aus der URL
+- Bewusst keine Rollen/Berechtigungen: wer authentifiziert ist, darf alles
+- OIDC ohne Bibliothek: Authorization Code Flow mit PKCE, Nonce und State; ID-Token-Signatur über JWKS mit `node:crypto` geprüft; Discovery und JWKS werden beim ersten Login geladen (App startet auch, wenn der IdP nicht erreichbar ist)
+- Session: signiertes (HMAC, nicht verschlüsseltes) Cookie `hv_session` mit `{ user, method, exp }` (`method`: `password`/`oidc`), 12 Stunden, HttpOnly, SameSite=Lax, Secure bei https-Redirect-URL bzw. ohne OIDC bei HTTPS/`X-Forwarded-Proto: https`; ohne `SESSION_SECRET` zufälliges Secret pro Start; fehlgeschlagener Passwort-Login wartet 1 s
+- Routen: `GET /auth/options`, `POST /auth/password` (Formular), `GET /auth/login?returnTo=` (OIDC), Callback unter dem Pfad von `OIDC_REDIRECT_URL`, `POST /auth/logout` (bei OIDC-Session auch IdP-Logout, falls `end_session_endpoint` existiert), `GET /api/me` → `{ user, method }` (`password`, `oidc`, `basic` oder `null`)
+- Frontend: `api()` lädt bei 401 die Seite neu (führt zum Login); Benutzer und „Sign out“ unten in der Sidebar
 
 ## Bekannte Einschränkungen / mögliche nächste Schritte
 

@@ -33,10 +33,12 @@
     <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
   </svg>
 
-  <div class="layout" x-data="charts()" x-init="load()">
+  <div class="layout" x-data="charts()" x-init="load(); loadMe()">
     <aside class="sidebar" aria-label="Main navigation">
       <a class="brand" href="/" aria-label="Home">
         <!-- Logo: a helm wheel in the accent color -->
@@ -77,6 +79,15 @@
       </nav>
 
       <div class="sidebar-bottom">
+        <div class="nav-item user" x-show="me.user" x-cloak :title="'Signed in as ' + me.user">
+          <svg class="icon"><use href="#i-user"/></svg><span class="nav-text" x-text="me.user"></span>
+        </div>
+        <!-- Only sessions can sign out; a Basic auth header (scripts) has nothing to end -->
+        <form method="post" action="/auth/logout" x-show="me.method === 'oidc' || me.method === 'password'" x-cloak>
+          <button class="nav-item" type="submit">
+            <svg class="icon"><use href="#i-logout"/></svg><span class="nav-label">Sign out</span>
+          </button>
+        </form>
         <button class="nav-item" type="button" @click="toggleTheme()"
                 :aria-label="dark ? 'Switch to light theme' : 'Switch to dark theme'">
           <svg class="icon"><use :href="dark ? '#i-sun' : '#i-moon'"/></svg>

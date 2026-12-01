@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Helm Chart Versions</title>
+  <script>
+    // Apply the stored theme before the first render to avoid a flash (dark by default)
+    (function () {
+      var theme = 'dark';
+      try { if (localStorage.getItem('hv-theme') === 'light') theme = 'light'; } catch (e) {}
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="login">
+    <div class="brand">
+      <svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="var(--primary)"/>
+        <g fill="none" stroke="var(--on-primary)" stroke-width="2.6" stroke-linecap="round">
+          <circle cx="16" cy="16" r="6.5"/>
+          <path d="M16 5v4.5M16 22.5V27M5 16h4.5M22.5 16H27M8.2 8.2l3.2 3.2M20.6 20.6l3.2 3.2M23.8 8.2l-3.2 3.2M11.4 20.6l-3.2 3.2"/>
+        </g>
+        <circle cx="16" cy="16" r="2.4" fill="var(--on-primary)"/>
+      </svg>
+      <div>
+        <div class="brand-title">helm</div>
+        <div class="brand-subtitle">Chart versions</div>
+      </div>
+    </div>
+
+    <div class="card login-card">
+      <h1 class="login-title">Sign in</h1>
+      <p class="alert" id="message" hidden></p>
+      <p class="login-info" id="info" hidden></p>
+
+      <a class="btn btn-primary btn-lg login-sso" id="sso" href="/auth/login" hidden>Sign in with SSO</a>
+      <p class="login-or" id="or" hidden><span>or</span></p>
+
+      <form method="post" action="/auth/password" id="password" hidden>
+        <input type="hidden" name="returnTo" id="returnTo" value="/">
+        <label class="field">
+          <span class="field-label">User</span>
+          <input type="text" name="user" autocomplete="username" required>
+        </label>
+        <label class="field">
+          <span class="field-label">Password</span>
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button class="btn btn-lg login-submit" id="submit" type="submit">Sign in</button>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    // Plain JS on purpose: the page has to work before anyone is signed in
+    (async function () {
+      var params = new URLSearchParams(location.search);
+      var returnTo = params.get('returnTo') || '/';
+      var messages = {
+        password: 'Wrong user or password.',
+        oidc: 'Sign-in with SSO failed. Please try again.',
+      };
+      var show = function (id, on) { document.getElementById(id).hidden = !on; };
+
+      var error = messages[params.get('error')];
+      if (error) { document.getElementById('message').textContent = error; show('message', true); }
+      if (params.get('loggedOut')) { document.getElementById('info').textContent = 'You are signed out.'; show('info', true); }
+
+      var options = { password: true, oidc: false };
+      try { options = await (await fetch('/auth/options')).json(); } catch (e) { /* show the password form */ }
+
+      document.getElementById('returnTo').value = returnTo;
+      document.getElementById('sso').href = '/auth/login?returnTo=' + encodeURIComponent(returnTo);
+      show('sso', options.oidc);
+      show('password', options.password);
+      show('or', options.oidc && options.password);
+      // The main action gets the accent color: SSO if it exists, otherwise the password form
+      if (!options.oidc) document.getElementById('submit').classList.add('btn-primary');
+      else document.getElementById('submit').classList.add('btn-outlined');
+    })();
+  </script>
+</body>
+</html>

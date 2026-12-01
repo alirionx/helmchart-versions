@@ -8,6 +8,7 @@ import { resolve, dirname } from 'path';
 import { parseArgs } from 'util';
 import { isSea, getAsset, getAssetKeys } from 'node:sea';
 import pkg from './package.json' with { type: 'json' };
+import { authConfig, setupAuth, describeAuth } from './auth.js';
 
 const HELP = `helm-versions ${pkg.version}
 ${pkg.description}
@@ -22,6 +23,16 @@ Options:
                         created as an empty list if it does not exist
   -h, --help            show this help
   -v, --version         show the version
+
+Authentication (environment, optional, both may be active at once):
+  AUTH_USER, AUTH_PASSWORD   HTTP Basic auth
+  OIDC_ISSUER                OpenID Connect issuer URL
+  OIDC_CLIENT_ID             client id
+  OIDC_CLIENT_SECRET         client secret (omit for a public client)
+  OIDC_REDIRECT_URL          e.g. https://helm.example.com/auth/callback
+  OIDC_SCOPES                default: openid profile email
+  SESSION_SECRET             signs the login cookie; without it a restart
+                             ends all sessions
 `;
 
 let args;
@@ -56,6 +67,11 @@ const TIMEOUT_MS = 15_000;
 // Default: next to server.js; the executable has no app directory and uses the current directory
 const DEFAULT_SOURCES = SEA ? 'sources.json' : fileURLToPath(new URL('./sources.json', import.meta.url));
 const SOURCES_FILE = resolve(args.sources || process.env.SOURCES_FILE || DEFAULT_SOURCES);
+const AUTH = authConfig(process.env);
+if (AUTH.errors.length) {
+  console.error(AUTH.errors.join('\n'));
+  process.exit(1);
+}
 
 // ---------- Helpers ----------
 
@@ -279,6 +295,7 @@ const entry = async (src, force) => toEntry(src, await refresh(src, force));
 
 const app = express();
 app.use(express.json());
+setupAuth(app, AUTH); // before the static files, so the frontend is protected too
 if (SEA) {
   const assets = new Set(getAssetKeys());
   app.use((req, res, next) => {
@@ -359,4 +376,4 @@ app.use((err, _req, res, _next) => {
   res.status(err.status || 500).json({ error: err.message });
 });
 
-app.listen(PORT, () => console.log(`Running on http://localhost:${PORT} (sources: ${SOURCES_FILE})`));
+app.listen(PORT, () => console.log(`Running on http://localhost:${PORT} (sources: ${SOURCES_FILE}, auth: ${describeAuth(AUTH)})`));

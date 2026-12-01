@@ -4,6 +4,11 @@ async function api(method, url, body) {
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
+  // Session expired: reloading the page leads to the login again
+  if (res.status === 401) {
+    location.reload();
+    throw new Error('Authentication required');
+  }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     const err = new Error(data?.error || res.statusText);
@@ -53,6 +58,7 @@ function charts() {
     search: '', busy: {}, deleting: null, toast: null, toastTimer: null,
     activeGroup: null, // null = all charts, '' = ungrouped, otherwise a group name
     dark: document.documentElement.dataset.theme !== 'light',
+    me: { user: null, method: null },
     columns: SORT_COLUMNS,
     sort: loadSort(),
     hist: { chart: null, limit: 10, prereleases: false, versions: [], total: 0, latest: null, loading: false, error: null },
@@ -116,6 +122,10 @@ function charts() {
     ariaSort(key) {
       if (this.sort.key !== key) return 'none';
       return this.sort.dir === 'asc' ? 'ascending' : 'descending';
+    },
+
+    async loadMe() {
+      try { this.me = await api('GET', '/api/me'); } catch (e) { /* not essential */ }
     },
 
     async load(refresh = false) {

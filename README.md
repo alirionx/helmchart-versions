@@ -112,6 +112,51 @@ Options win over environment variables. With npm, pass them after `--`, e.g. `np
 
 If the chart list file does not exist, the app starts with an empty list and creates the file, including missing directories.
 
+## Authentication
+
+Off by default. Turn it on with environment variables: user and password, OpenID Connect (OIDC), or both at once. There are no roles: whoever is signed in can do everything, including adding, changing and deleting charts. The UI and the API are protected alike.
+
+Browsers get a sign-in page with a password form, a **Sign in with SSO** button, or both. If OIDC is the only option, they go straight to the identity provider. A session lasts 12 hours; **Sign out** is at the bottom of the sidebar.
+
+**User and password**
+
+| Environment variable | Description |
+| -------------------- | ----------- |
+| `AUTH_USER`          | User name   |
+| `AUTH_PASSWORD`      | Password    |
+
+Set both or neither. Scripts can send the same credentials as HTTP Basic auth:
+
+```sh
+curl -u admin:secret http://localhost:3000/api/charts
+```
+
+**OIDC** (authorization code flow with PKCE, works with Keycloak, Dex, Entra ID, Authentik, Google and others)
+
+| Environment variable | Default                | Description |
+| -------------------- | ---------------------- | ----------- |
+| `OIDC_ISSUER`        |                        | Issuer URL, e.g. `https://keycloak.example.com/realms/main` |
+| `OIDC_CLIENT_ID`     |                        | Client id |
+| `OIDC_CLIENT_SECRET` |                        | Client secret; leave out for a public client |
+| `OIDC_REDIRECT_URL`  |                        | The app's callback URL as the browser sees it, e.g. `https://helm.example.com/auth/callback`. Register it at the identity provider |
+| `OIDC_SCOPES`        | `openid profile email` | Requested scopes |
+| `SESSION_SECRET`     | random on every start  | Signs the session cookie. Set it, otherwise every restart signs everybody out |
+
+**Sign out** after an SSO sign-in also ends the session at the identity provider if it supports that; register `<your app URL>/` as post-logout redirect URI there.
+
+The app itself speaks plain HTTP. Put it behind a reverse proxy with TLS (Traefik, nginx, an ingress) whenever authentication is on, otherwise passwords and session cookies travel unencrypted.
+
+Example with Docker:
+
+```sh
+docker run -p 3000:3000 -v helm-versions-data:/data \
+  -e OIDC_ISSUER=https://keycloak.example.com/realms/main \
+  -e OIDC_CLIENT_ID=helm-versions -e OIDC_CLIENT_SECRET=... \
+  -e OIDC_REDIRECT_URL=https://helm.example.com/auth/callback \
+  -e SESSION_SECRET="$(openssl rand -hex 32)" \
+  ghcr.io/alirionx/helmchart-versions:latest
+```
+
 ## Managing charts
 
 Normally you add charts in the UI with **Add chart**:
@@ -147,7 +192,8 @@ Entries without an `id` get one on the next start.
 - **Public sources only:** no credentials for private repos or registries.
 - **OCI charts show no app version and no publish date.** That information is not part of the tag list.
 - **The cache lives in memory**, so the first page load after a start queries every source.
-- **There is no authentication.** Anyone who can reach the app can change the chart list, so do not expose it to the internet as is.
+- **Authentication is off by default.** Without it anyone who can reach the app can change the chart list; see [Authentication](#authentication).
+- **No roles:** with authentication on, every signed-in user can change everything.
 
 ## API
 
@@ -161,6 +207,7 @@ The UI uses a small JSON API, which you can also call directly:
 | `DELETE /api/charts/:id`              | Delete a chart                                                              |
 | `POST /api/charts/:id/refresh`        | Check one chart again                                                       |
 | `GET /api/charts/:id/versions`        | Newest versions. Query: `limit` (1–100, default 10), `prereleases=1`, `refresh=1` |
+| `GET /api/me`                         | The signed-in user: `{ "user", "method" }` (`basic`, `oidc` or `null` without authentication) |
 
 Invalid input returns `422` with a message per field, e.g. `{ "error": "Validation failed", "fields": { "chart": "Chart name is required for HTTP repos" } }`.
 
@@ -176,7 +223,9 @@ curl -X POST http://localhost:3000/api/charts \
 
 ```
 server.js           API, version checks and static file serving (Express)
+auth.js             optional Basic auth and OIDC login
 public/index.html   the UI markup (Alpine.js)
+public/login.html   sign-in page (only used with authentication on)
 public/style.css    styles (plain CSS, light and dark theme)
 public/app.js       UI state and API calls
 sources.json        your chart list (created on first start, not in git)
